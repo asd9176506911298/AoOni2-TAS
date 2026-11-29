@@ -1,3 +1,6 @@
+-- Aooni 2: title screen -> new game -> opening dialogue until map 30101002.
+-- Start from any state; MOVIE_CONFIG.restart = true soft-restarts the game first.
+
 MOVIE_CONFIG = { fps = 60, fast = true, restart = true }
 
 local function wait(frames)
