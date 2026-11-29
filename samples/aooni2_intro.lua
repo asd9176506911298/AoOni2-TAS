@@ -1,6 +1,3 @@
--- Aooni 2: title screen -> new game -> opening dialogue until map 30101002.
--- Start from any state; MOVIE_CONFIG.restart = true soft-restarts the game first.
-
 MOVIE_CONFIG = { fps = 60, fast = true, restart = true }
 
 local function wait(frames)
@@ -69,8 +66,10 @@ press("Enter", 1)
 movie.wait_scene("TitleMenuScene")
 wait(60)
 
-press("Enter", 1);  wait(30)
-press("Enter", 1);  wait(30)
+press("Enter", 1);  wait(60)
+press("Tab", 1);  wait(60)
+press("Enter", 1);  wait(60)
+press("Enter", 1);  wait(60)
 press("Enter", 1);  wait(60)
 press("Enter", 1);  wait(30)
 
@@ -83,4 +82,3 @@ movie.log("reached 30101002")
 
 processChatAll(150, 900)
 movie.log("chat done")
-
