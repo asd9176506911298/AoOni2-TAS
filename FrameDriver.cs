@@ -54,7 +54,7 @@ public class FrameDriver : MonoBehaviour
         if (kb.pageDownKey.wasPressedThisFrame) CycleMovie(+1);
         if (kb.pageUpKey.wasPressedThisFrame) CycleMovie(-1);
         if (kb.f11Key.wasPressedThisFrame) _movie.Abort();
-        if (kb.f10Key.wasPressedThisFrame) PlaySelected();
+        if (kb.f10Key.wasReleasedThisFrame) PlaySelected();
     }
 
     private static string[] ListMovies()

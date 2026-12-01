@@ -8,7 +8,7 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace UniTAS.Il2cpp;
 
-// Keeps a set of held keys and sends the full keyboard state when it changes.
+// Keeps a set of held keys and sends the full keyboard state every frame while any key is held.
 public class InputInjector
 {
     private readonly ManualLogSource _log;
@@ -39,7 +39,9 @@ public class InputInjector
     // call once per frame, after the script ran. The game sees it on the next frame.
     public void Flush()
     {
-        if (!_dirty) return;
+        // resend every frame while a key is held, so a real keyboard event can't leave us released;
+        // when nothing is held, only send the final "all released" state once
+        if (!_dirty && _held.Count == 0) return;
         _dirty = false;
 
         var kb = Keyboard.current;
