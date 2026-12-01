@@ -26,5 +26,16 @@ public class Plugin : BasePlugin
         go.hideFlags = HideFlags.HideAndDontSave;
         Object.DontDestroyOnLoad(go);
         go.AddComponent<FrameDriver>();
+        try
+        {
+            new HarmonyLib.Harmony("unitas.il2cpp").PatchAll(typeof(ExecLog));
+            Log.LogInfo("Lottery patch applied");
+            foreach (var m in HarmonyLib.Harmony.GetAllPatchedMethods())
+                Log.LogInfo($"[patched] {m.DeclaringType?.FullName}.{m.Name}");
+        }
+        catch (System.Exception e)
+        {
+            Log.LogWarning($"Lottery patch failed: {e.Message}");
+        }
     }
 }
