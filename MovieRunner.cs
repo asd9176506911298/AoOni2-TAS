@@ -35,6 +35,9 @@ public class MovieRunner
     private string _waitMap;
     private int _waitMapStart;
     private int _waitMapLimit = 3600;
+    private float _lastTs = -1;
+    public static bool IsRunning;
+    public static int CurFrame;
 
     public MovieRunner(ManualLogSource log, InputInjector input)
     {
@@ -85,10 +88,27 @@ public class MovieRunner
             _log.LogInfo($"[script] frame {_frame}: {args[0].CastToString()}");
             return DynValue.Nil;
         });
+        // movie.seed(n) -> UnityEngine.Random.InitState(n)
+        movie["seed"] = DynValue.NewCallback((ctx, args) =>
+        {
+            var s = (int)args[0].Number;
+            UnityEngine.Random.InitState(s);   // fully qualified: System.Random would be ambiguous
+            _log.LogInfo($"[movie] frame {_frame}: Random.InitState({s})");
+            return DynValue.Nil;
+        });
         movie["chat_open"] = DynValue.NewCallback((ctx, args) =>
             DynValue.NewBoolean(IsChatOpen()));
         movie["map"] = DynValue.NewCallback((ctx, args) =>
             DynValue.NewString(CurrentMapId() ?? ""));
+        movie["pos"] = DynValue.NewCallback((ctx, args) =>
+        {
+            try
+            {
+                var p = GameScene.Instance.CurrentMap.Player;
+                return DynValue.NewString($"{p.Position.x},{p.Position.y}");
+            }
+            catch { return DynValue.NewString(""); }
+        });
         // movie.dump("label") -> one line with the game state, to compare runs
         movie["dump"] = DynValue.NewCallback((ctx, args) =>
         {
@@ -142,7 +162,13 @@ public class MovieRunner
         _dumpAt = -1;
         _lastMap = null;
         _lastScene = null;
+        if (Time.timeScale == 0f)
+        {
+            _log.LogWarning("[movie] Time.timeScale was 0 at start (game paused?), setting to 1");
+            Time.timeScale = 1f;
+        }
         Running = true;
+        IsRunning = true;
         _log.LogInfo($"[movie] started: {path}");
         return true;
     }
@@ -158,7 +184,7 @@ public class MovieRunner
     }
     private void DumpGameState(string label)
     {
-        string mapId = "-", pos = "-", dir = "-", world = "-", steps = "-", play = "-";
+        string mapId = "-", pos = "-", dir = "-", world = "-", steps = "-", play = "-", kills = "-";
 
         try
         {
@@ -191,7 +217,45 @@ public class MovieRunner
         }
         catch { }
 
-        _log.LogInfo($"[state] {label} | map={mapId} pos={pos} dir={dir} world={world} steps={steps} play={play}");
+        try
+        {
+            var list = Blue.KillerManager.Instance.Killers;
+            var sb = new System.Text.StringBuilder();
+            for (var i = 0; i < list.Count; i++)
+            {
+                var k = list[i];
+                sb.Append($"[{k.Position.x},{k.Position.y}]");
+            }
+            kills = sb.Length > 0 ? sb.ToString() : "-";
+        }
+        catch { }
+
+        var extra = "";
+        try
+        {
+            extra = $"ts={Time.timeScale} dt={Time.deltaTime:F4} chat={IsChatOpen()} " +
+                    $"trans={InTransition()} paused={Blue.KillerManager.Instance.Paused}";
+        }
+        catch { }
+
+        try
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            extra += $" S={kb.sKey.isPressed} Dn={kb.downArrowKey.isPressed} focus={Application.isFocused}";
+        }
+        catch { }
+
+        string rv = "-";
+        try
+        {
+            var st = UnityEngine.Random.state;
+            var v = UnityEngine.Random.value;
+            UnityEngine.Random.state = st;
+            rv = v.ToString("F6");
+        }
+        catch { }
+
+        _log.LogInfo($"[state] {label} | map={mapId} pos={pos} dir={dir} world={world} steps={steps} play={play} kills={kills} rv={rv} fc={UnityEngine.Time.frameCount} ft={UnityEngine.Time.fixedTime:F4} {extra}");
     }
     private static string CurrentMapId()
     {
@@ -293,6 +357,13 @@ public class MovieRunner
     public void Tick()
     {
         if (!Running) return;
+        CurFrame = _frame;
+
+        if (Time.timeScale != _lastTs)
+        {
+            _lastTs = Time.timeScale;
+            _log.LogInfo($"[movie] frame {_frame}: timeScale = {_lastTs}");
+        }
 
         LogSceneChange();
         LogMapChange();
@@ -427,6 +498,7 @@ public class MovieRunner
         Application.targetFrameRate = _origTarget;
 
         Running = false;
+        IsRunning = false;
         _log.LogInfo($"[movie] ended after {_frame} frames, settings restored " +
                      $"(capture={_origCapture}, vsync={_origVsync}, target={_origTarget})");
     }
