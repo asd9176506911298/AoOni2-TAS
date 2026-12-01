@@ -90,7 +90,8 @@ See [`samples/`](samples) for a complete script (title menu → new game → ope
 | `movie.chat_open()` | `true` while a message window is open (`MessageWindowManager.IsOpen`) |
 | `movie.restart([scene \| keepTable])` | Soft restart from inside a script |
 | `movie.log(text)` | Write `[script] frame N: text` to the log |
-| `movie.dump(label)` | Log `[state] label \| map pos dir world steps play` for comparing runs |
+| `movie.seed(n)` | `UnityEngine.Random.InitState(n)`: fix the game's random state (see [Random numbers](#random-numbers)) |
+| `movie.dump(label)` | Log `[state] label \| map pos dir world steps play kills rv fc ft ...` for comparing runs (`kills` = killer cells, `rv` = next random value, `fc` / `ft` = `Time.frameCount` / `Time.fixedTime`) |
 
 ### `key` functions
 
@@ -114,15 +115,38 @@ Names are `UnityEngine.InputSystem.Key` names (`A`–`Z`, `Space`, `LeftArrow`, 
 Add `movie.dump("label")` at fixed points of a script, run it several times with `F10`, then:
 
 ```powershell
-.\tools\compare.ps1                        # last two runs
-.\tools\compare.ps1 -A 0 -B 1 -IgnorePlay # first vs second, ignore play time
+.\tools\compare.ps1 -Ignore play,steps,fc,ft                          # last two runs in the log
+.\tools\compare.ps1 -A 0 -B 1 -Ignore play,steps,fc,ft                # first vs second run
+.\tools\compare.ps1 -Log a.log -LogB b.log -Ignore play,steps,fc,ft   # last run of two log files
 ```
+
+`-Ignore` takes the `[state]` fields to leave out (`play`, `steps`, `fc` and `ft` always differ between runs). `-A` / `-B` pick runs (0 = first, -1 = last). BepInEx overwrites `LogOutput.log` at every game start, so copy the log first if you want to compare across a restart of the game. The script also compares the `[exec]` lines (see below) and ends with `RESULT: IDENTICAL` or the number of differences.
 
 Observed so far: after a soft restart, repeated runs and fast vs normal speed give identical map, position, direction and step values. Play time (whole seconds) can cross a second a few frames apart. The first run after a cold game start differed slightly in sub-tile position, so keep `restart = true` (the default).
 
+### Random numbers
+
+The chasing Ao Oni is random: every step it asks `BlueStar.Exec` for a shortest path to the player's current cell, and when several paths are equally short the order in which directions are tried decides which one is taken. That order is drawn once per step in `BlueStar.Enumerate` (`UnityEngine.Random.RandomRangeInt(0, 100)`, `< 7` / `< 70`; `Lottery.Play` is inlined there, which is why hooks on `Lottery` never fire).
+
+Call `movie.seed(n)` after the last map transition and before the Ao Oni starts moving. With the same seed and the same inputs, the killer then takes the same path every time:
+
+```lua
+movie.wait_map("30101007")
+movie.seed(12345)        -- before the key press that triggers the Ao Oni
+movie.dump("seeded")     -- rv must be the same in every run
+```
+
+The plugin logs every path decision while a movie runs (read-only Harmony postfix on `BlueStar.Exec`):
+
+```
+[exec] frame 1506: start=(10,-4) dir=Left -> target=(2,-7) cost=11 move=Left
+```
+
+Tested with seed 12345 on map 30101007 (29 killer steps): same killer moves and same `rv` values for repeated runs in one session, after a full game restart, and with `fast = true` and `fast = false`. Without a seed the path differs between runs. One thing still differs: the player's walking can start one frame earlier or later depending on the scene the game was in when the script was started (title screen vs game over screen). It is stable for each starting scene and does not change the killer's moves, but only `target` in `[exec]` and `world` in `[state]` show it. For identical results, always start from the same state, for example a freshly started game at the title screen.
+
 ## How the soft restart works
 
-The game boots only once (`SceneController.IsFirstSceneBooted`), so `LoadScene(0)` alone hangs. The plugin resets `SceneController`'s static state (scene tables, task queues, boot flag), keeps `DontDestroyOnLoad` objects, and loads the boot scene again. Not covered yet: RNG seed and system time control, and a full audit that all game data statics are reset.
+The game boots only once (`SceneController.IsFirstSceneBooted`), so `LoadScene(0)` alone hangs. The plugin resets `SceneController`'s static state (scene tables, task queues, boot flag), keeps `DontDestroyOnLoad` objects, and loads the boot scene again. Not covered yet: system time control, and a full audit that all game data statics are reset. The RNG is only reset by `movie.seed`.
 
 ## Build
 
@@ -236,7 +260,8 @@ press("Enter", 1)
 | `movie.chat_open()` | メッセージウィンドウが開いている間 `true`(`MessageWindowManager.IsOpen`) |
 | `movie.restart([scene \| keepTable])` | スクリプト内からソフトリスタート |
 | `movie.log(text)` | ログに `[script] frame N: text` を出力 |
-| `movie.dump(label)` | 実行結果を比較するため `[state] label \| map pos dir world steps play` を出力 |
+| `movie.seed(n)` | `UnityEngine.Random.InitState(n)`:ゲームの乱数状態を固定(「乱数」の節を参照) |
+| `movie.dump(label)` | 実行結果を比較するため `[state] label \| map pos dir world steps play kills rv fc ft ...` を出力(`kills` = 青鬼のマス、`rv` = 次の乱数値、`fc` / `ft` = `Time.frameCount` / `Time.fixedTime`) |
 
 ### `key` 関数
 
@@ -260,15 +285,38 @@ press("Enter", 1)
 スクリプトの決まった位置に `movie.dump("label")` を入れ、`F10` で数回実行してから、次を実行します。
 
 ```powershell
-.\tools\compare.ps1                        # 直近2回を比較
-.\tools\compare.ps1 -A 0 -B 1 -IgnorePlay # 1回目と2回目を比較(プレイ時間は無視)
+.\tools\compare.ps1 -Ignore play,steps,fc,ft                          # ログ内の直近2回を比較
+.\tools\compare.ps1 -A 0 -B 1 -Ignore play,steps,fc,ft                # 1回目と2回目を比較
+.\tools\compare.ps1 -Log a.log -LogB b.log -Ignore play,steps,fc,ft   # 2つのログの最後の実行を比較
 ```
+
+`-Ignore` は比較から外す `[state]` の項目です(`play`、`steps`、`fc`、`ft` は実行ごとに必ず変わります)。`-A` / `-B` は実行を選びます(0 = 最初、-1 = 最後)。BepInEx はゲーム起動のたびに `LogOutput.log` を上書きするため、ゲームを再起動してまたぐ比較をする場合は、先にログをコピーしてください。`[exec]` 行(後述)も比較し、最後に `RESULT: IDENTICAL` または差の数を表示します。
 
 これまでの確認結果:ソフトリスタート後は、繰り返し実行した場合も、高速と通常速度の場合も、マップ・座標・向き・歩数が一致しました。プレイ時間(整数秒)は、秒をまたぐタイミングが数フレームずれることがあります。ゲーム起動直後の1回目だけ、マス内の細かい座標がわずかにずれたため、`restart = true`(既定値)を推奨します。
 
+### 乱数
+
+追ってくる青鬼にはランダム性があります。青鬼は1歩ごとに `BlueStar.Exec` でプレイヤーの現在のマスまでの最短経路を求め、最短の経路が複数ある場合は、方向を試す順番で選ばれる経路が決まります。この順番は1歩につき1回、`BlueStar.Enumerate` 内で `UnityEngine.Random.RandomRangeInt(0, 100)`(`< 7` / `< 70`)により抽選されます。ここでは `Lottery.Play` がインライン化されているため、`Lottery` へのフックは一度も呼ばれません。
+
+最後のマップ遷移の後、青鬼が動き出す前に `movie.seed(n)` を呼んでください。シードと入力が同じなら、青鬼は毎回同じ経路を通ります。
+
+```lua
+movie.wait_map("30101007")
+movie.seed(12345)        -- 青鬼が動き出すキー入力の前
+movie.dump("seeded")     -- rv は毎回同じ値になるはず
+```
+
+ムービーの実行中、プラグインは経路の判断をすべてログに出力します(`BlueStar.Exec` への読み取り専用の Harmony postfix)。
+
+```
+[exec] frame 1506: start=(10,-4) dir=Left -> target=(2,-7) cost=11 move=Left
+```
+
+マップ 30101007 でシード 12345 を使って確認しました(青鬼29歩)。同じセッションでの繰り返し実行、ゲームを完全に再起動した後、`fast = true` と `fast = false` のいずれでも、青鬼の動きと `rv` の値が一致しました。シードなしでは実行ごとに経路が変わります。ひとつだけ違いが残ります。スクリプトを開始したときのゲームのシーン(タイトル画面かゲームオーバー画面か)によって、プレイヤーの歩き出しが1フレーム早い、または遅くなります。開始シーンごとには安定していて青鬼の動きは変わりませんが、`[exec]` の `target` と `[state]` の `world` に現れます。完全に同じ結果を得るには、毎回同じ状態(例:起動直後のタイトル画面)から始めてください。
+
 ## ソフトリスタートの仕組み
 
-このゲームは起動処理を一度しか行わない(`SceneController.IsFirstSceneBooted`)ため、`LoadScene(0)` だけでは止まってしまいます。プラグインは `SceneController` の静的な状態(シーン表、タスクキュー、起動フラグ)をリセットし、`DontDestroyOnLoad` のオブジェクトを残したまま、起動シーンを読み直します。未対応:乱数シードとシステム時刻の制御、およびゲームデータの静的変数がすべてリセットされているかの完全な確認。
+このゲームは起動処理を一度しか行わない(`SceneController.IsFirstSceneBooted`)ため、`LoadScene(0)` だけでは止まってしまいます。プラグインは `SceneController` の静的な状態(シーン表、タスクキュー、起動フラグ)をリセットし、`DontDestroyOnLoad` のオブジェクトを残したまま、起動シーンを読み直します。未対応:システム時刻の制御、およびゲームデータの静的変数がすべてリセットされているかの完全な確認。乱数は `movie.seed` でのみリセットされます。
 
 ## ビルド
 
