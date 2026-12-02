@@ -68,7 +68,7 @@ movie.wait_scene("TitleScene")
 press("Enter", 1)
 ```
 
-See [`samples/`](samples) for a complete script (title menu → new game → opening dialogue).
+See [`samples/`](samples) for a complete script (title menu → new game → opening dialogue) and for `walk.lua` (walk a number of tiles).
 
 ### `MOVIE_CONFIG`
 
@@ -109,6 +109,7 @@ Names are `UnityEngine.InputSystem.Key` names (`A`–`Z`, `Space`, `LeftArrow`, 
 - Don't call `wait_map` for a map that is only reached by pressing keys: the script is paused and cannot press anything. Poll with `movie.map()` instead (see `chatUntilMap` in the sample).
 - Lua comments are `--`. The sandbox has no `io`, `os` or `require`.
 - Dialogue helpers (`processChat`, `processChatAll`, `chatUntilMap` in the sample) press Enter every `interval` frames while `movie.chat_open()` is true. Dialogue can have long gaps (cutscenes), so use a generous `timeout`.
+- **Walk by tiles, not by frames.** Holding a direction for a fixed number of frames is fragile. Hold it until `movie.pos()` has changed the wanted number of times, then release (see `walk` in [`samples/walk.lua`](samples/walk.lua)). The script still only sends key presses, so it is plain input. The tile that has just started finishes by itself after the key is released, so wait about 20 frames before the next action.
 
 ## Reproducibility check
 
@@ -238,7 +239,7 @@ movie.wait_scene("TitleScene")
 press("Enter", 1)
 ```
 
-完全なサンプル(タイトルメニュー → ニューゲーム → 冒頭の会話)は [`samples/`](samples) を参照してください。
+完全なサンプル(タイトルメニュー → ニューゲーム → 冒頭の会話)と、マス数で歩く `walk.lua` は [`samples/`](samples) を参照してください。
 
 ### `MOVIE_CONFIG`
 
@@ -279,6 +280,7 @@ press("Enter", 1)
 - キー入力でしか到達できないマップに `wait_map` を使わないでください。スクリプトが停止し、キーを押せなくなります。代わりに `movie.map()` を繰り返し確認します(サンプルの `chatUntilMap` を参照)。
 - Lua のコメントは `--` です。サンドボックスには `io`、`os`、`require` がありません。
 - 会話ヘルパー(サンプルの `processChat`、`processChatAll`、`chatUntilMap`)は、`movie.chat_open()` が `true` の間 `interval` フレームごとに Enter を押します。会話の間にカットシーンなどで長い空きがあるため、`timeout` は大きめにしてください。
+- **フレーム数ではなくマス数で歩く。** 方向キーを決まったフレーム数だけ押す方法は不安定です。`movie.pos()` が必要な回数だけ変わるまで押し続けてから離してください([`samples/walk.lua`](samples/walk.lua) の `walk` を参照)。スクリプトが送るのはキー入力だけなので、通常の入力のままです。離した時点で歩き始めたマスは自動で最後まで進むため、次の操作の前に約20フレーム待ってください。
 
 ## 再現性の確認
 
